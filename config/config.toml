@@ -1,0 +1,76 @@
+version = "tfbench-1"
+seed = 3
+
+[meta]
+name = "icra26_v1"
+description = "Monotonic TF streams + query workload (hot/cold) + controllable tree shape"
+
+[time]
+start_ns = 0
+duration_ns = 60_000_000_000   # 60s
+
+# ----------------------------
+# TF graph / tree generation
+# ----------------------------
+[graph]
+root = "map"
+name_prefix = "f"
+n_frames = 900
+static_fraction = 0.30          # 30% of edges go to /tf_static, rest dynamic
+
+
+# Shape controls (choose one topology)
+topology = "random_tree"      # "balanced_tree" | "random_tree"
+branching = 3
+depth = 10
+max_children = 4
+
+dynamic_rate_max = 15
+dynamic_rate_min = 5
+
+#goes neg and pos
+translation_max = [100.0, 100.0, 100.0] #m
+rotation_max = [3.14, 3.14, 3.14] #rpy
+
+
+# # ----------------------------
+# # Query workload generation
+# # ----------------------------
+# [queries]
+# enabled = true
+# topic_time_basis = "stamp"      # always use stamp-time in v1
+# rate_hz = 1000.0
+# start_ns = 1_000_000_000        # start queries at t=1s (after TF has some history)
+# end_ns   = 60_000_000_000
+
+# # Hot/cold mix
+# mix = { hot_probability = 0.90, hot_set_size = 128 }
+
+# # How to choose hot pairs (repeated queries)
+# hot_pairs = { mode = "end_to_end_leaves" }
+# # modes:
+# #   "end_to_end_leaves": root<->leaf or leaf<->leaf across deep paths (stresses chaining)
+# #   "random_pairs": uniform random pairs
+# #   "fixed_list": read from a file (future extension)
+
+# # How to choose cold pairs (cache-unfriendly)
+# cold_pairs = { mode = "random_pairs", avoid_hot = true }
+
+# # Time selection for each query
+# query_time = { mode = "now" }   # "now" | "uniform" | "two_point"
+# # "now": query at the current query time (monotonic increasing query times)
+# # "uniform": random time within [start_ns, end_ns]
+# # "two_point": half queries at early time, half at late time (to test history handling)
+
+# # Numerical stability evaluation (optional but recommended)
+# [numerics]
+# float = "f64"
+# normalize_quaternions = true
+# queries_include_expected = true   # embed expected transform in queries output
+
+# [output]
+# dir = "datasets/icra26_v1"
+# format = "jsonl"                 # "jsonl" (recommended first)
+# compress = "zstd"                # "none" | "zstd"
+# include_manifest = true
+# checksum = "sha256"
