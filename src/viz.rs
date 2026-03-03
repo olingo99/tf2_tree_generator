@@ -8,7 +8,9 @@
 
 use std::fmt::Write;
 
-use crate::tree::{Edge, EdgeId, EdgeKind, TfGraph, Tree};
+use crate::tree::{Tree};
+use crate::frame::{Edge,EdgeId, EdgeKind, TfGraph};
+
 
 impl Tree {
     /// Mermaid for the pure tree (no static/dynamic coloring).
@@ -121,6 +123,13 @@ impl TfGraph {
             }
         }
         self.recompute_edge_partitions();
+    }
+
+    pub fn write_mermaid_to_file<P: AsRef<std::path::Path>>(
+        &self,
+        path: P,
+    ) -> std::io::Result<()> {
+        std::fs::write(path, self.to_mermaid())
     }
 }
 

@@ -1,4 +1,3 @@
-use toml::Table;
 use serde::Deserialize;
 use std::{fs, path::Path};
 
@@ -9,6 +8,7 @@ pub struct Config {
     pub meta: Meta,
     pub time: Time,
     pub graph: Graph,
+    pub queries: Option<Queries>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -33,13 +33,50 @@ pub struct Graph {
     pub topology: Topology,
     pub branching: u32,
     pub depth: u32,
-    pub max_children: u32,
 
     pub dynamic_rate_max: f64,
     pub dynamic_rate_min: f64,
 
     pub translation_max: [f64; 3],
     pub rotation_max: [f64; 3], // rpy
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Queries {
+    pub enabled: bool,
+    pub rate_hz: f64,
+    pub start_ns: i64,
+    pub end_ns: i64,
+    pub exact_hops: Option<u32>,
+    #[serde(default)]
+    pub query_time_mode: QueryTimeMode,
+    pub sample_period_ns: Option<i64>,
+
+    pub hot_weight: f64,
+    pub cold_weight: f64,
+    pub near_weight: f64,
+    pub far_weight: f64,
+
+    pub hot_set_size: usize,
+    pub hot_run_min_len: u32,
+    pub hot_run_max_len: u32,
+
+    pub near_hops_max: u32,
+    pub far_hops_min: u32,
+}
+
+#[derive(Debug, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum QueryTimeMode {
+    Monotonic,
+    SampleAligned,
+    InterpolationOnly,
+}
+
+impl Default for QueryTimeMode {
+    fn default() -> Self {
+        Self::Monotonic
+    }
 }
 
 #[derive(Debug, Deserialize, Clone, Copy)]
@@ -105,12 +142,82 @@ impl Config {
         if self.graph.branching == 0 {
             return Err(ConfigError::Invalid("graph.branching must be >= 1".into()));
         }
-        if self.graph.max_children == 0 {
-            return Err(ConfigError::Invalid("graph.max_children must be >= 1".into()));
-        }
         if self.graph.depth == 0 {
             // you *can* allow depth=0 (only root), but it makes n_frames impossible
             return Err(ConfigError::Invalid("graph.depth must be >= 1".into()));
+        }
+
+        if let Some(q) = &self.queries {
+            if q.rate_hz <= 0.0 {
+                return Err(ConfigError::Invalid("queries.rate_hz must be > 0".into()));
+            }
+            if q.start_ns < self.time.start_ns {
+                return Err(ConfigError::Invalid(
+                    "queries.start_ns must be >= time.start_ns".into(),
+                ));
+            }
+            let dataset_end = self.time.start_ns + self.time.duration_ns;
+            if q.end_ns > dataset_end {
+                return Err(ConfigError::Invalid(
+                    "queries.end_ns must be <= dataset end time".into(),
+                ));
+            }
+            if q.end_ns <= q.start_ns {
+                return Err(ConfigError::Invalid(
+                    "queries.end_ns must be > queries.start_ns".into(),
+                ));
+            }
+            if let Some(p) = q.sample_period_ns {
+                if p <= 0 {
+                    return Err(ConfigError::Invalid(
+                        "queries.sample_period_ns must be > 0 when set".into(),
+                    ));
+                }
+            }
+            if let Some(h) = q.exact_hops {
+                if h == 0 {
+                    return Err(ConfigError::Invalid(
+                        "queries.exact_hops must be >= 1 when set".into(),
+                    ));
+                }
+            }
+
+            let weights = [q.hot_weight, q.cold_weight, q.near_weight, q.far_weight];
+            if weights.iter().any(|w| *w < 0.0) {
+                return Err(ConfigError::Invalid(
+                    "query weights must be >= 0".into(),
+                ));
+            }
+            if weights.iter().copied().sum::<f64>() <= 0.0 {
+                return Err(ConfigError::Invalid(
+                    "at least one query weight must be > 0".into(),
+                ));
+            }
+            if q.hot_set_size == 0 {
+                return Err(ConfigError::Invalid(
+                    "queries.hot_set_size must be >= 1".into(),
+                ));
+            }
+            if q.hot_run_min_len == 0 || q.hot_run_max_len == 0 {
+                return Err(ConfigError::Invalid(
+                    "queries hot run lengths must be >= 1".into(),
+                ));
+            }
+            if q.hot_run_min_len > q.hot_run_max_len {
+                return Err(ConfigError::Invalid(
+                    "queries.hot_run_min_len must be <= queries.hot_run_max_len".into(),
+                ));
+            }
+            if q.near_hops_max == 0 {
+                return Err(ConfigError::Invalid(
+                    "queries.near_hops_max must be >= 1".into(),
+                ));
+            }
+            if q.far_hops_min == 0 {
+                return Err(ConfigError::Invalid(
+                    "queries.far_hops_min must be >= 1".into(),
+                ));
+            }
         }
 
         Ok(())

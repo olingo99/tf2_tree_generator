@@ -1,76 +1,72 @@
-version = "tfbench-1"
-seed = 3
+version = "tfbench-1"            # config schema version expected by this tool
+seed = 3                         # RNG seed (same seed => same tree/TF/query outputs)
 
 [meta]
-name = "icra26_v1"
-description = "Monotonic TF streams + query workload (hot/cold) + controllable tree shape"
+name = "icra26_v2"               # dataset folder/file prefix written to datasets/<name>/
+description = "Monotonic TF streams + query workload (hot/cold) + controllable tree shape" # free-text metadata stored in output JSON
 
 [time]
-start_ns = 0
-duration_ns = 60_000_000_000   # 60s
+start_ns = 0                     # global TF timeline start timestamp (ns)
+duration_ns = 15_000_000_000     # TF timeline duration (ns)
 
 # ----------------------------
 # TF graph / tree generation
 # ----------------------------
 [graph]
-root = "map"
-name_prefix = "f"
-n_frames = 900
-static_fraction = 0.30          # 30% of edges go to /tf_static, rest dynamic
+root = "map"                     # root frame name
+name_prefix = "f"                # generated frame names: f0, f1, ...
+n_frames = 400                   # number of non-root frames to create
+static_fraction = 1.0            # fraction of edges that are static (1.0 => static-only)
 
 
 # Shape controls (choose one topology)
-topology = "random_tree"      # "balanced_tree" | "random_tree"
-branching = 3
-depth = 10
-max_children = 4
+topology = "random_tree"         # "balanced_tree" | "random_tree"
+branching = 3                    # max children per parent (and fixed children in balanced mode)
+depth = 10                       # max depth from root (root depth = 0)
 
-dynamic_rate_max = 15
-dynamic_rate_min = 5
+dynamic_rate_max = 15            # max update rate (Hz) for dynamic edges
+dynamic_rate_min = 5             # min update rate (Hz) for dynamic edges
+# NOTE: set min=max for fixed-rate dynamic edges (e.g. both 100.0)
 
-#goes neg and pos
-translation_max = [100.0, 100.0, 100.0] #m
-rotation_max = [3.14, 3.14, 3.14] #rpy
+# Transform value ranges (sampled in [-max, +max] per axis)
+translation_max = [100.0, 100.0, 100.0] # meters for x,y,z
+rotation_max = [3.14, 3.14, 3.14]       # radians for roll,pitch,yaw
 
 
-# # ----------------------------
-# # Query workload generation
-# # ----------------------------
-# [queries]
-# enabled = true
-# topic_time_basis = "stamp"      # always use stamp-time in v1
-# rate_hz = 1000.0
-# start_ns = 1_000_000_000        # start queries at t=1s (after TF has some history)
-# end_ns   = 60_000_000_000
+# ----------------------------
+# Query workload generation
+# Generates datasets/<name>_queries.json
+# ----------------------------
+[queries]
+enabled = true                   # false => skip writing query file
+rate_hz = 1000.0                 # query generation rate (queries per second)
+start_ns = 1_000_000_000         # first query timestamp (ns)
+end_ns   = 14_000_000_000        # query window end (exclusive, ns)
 
-# # Hot/cold mix
-# mix = { hot_probability = 0.90, hot_set_size = 128 }
+# Optional exact hop-distance filter for all generated queries:
+# exact_hops = 4                 # if set, only source/target pairs with exactly this hop count
 
-# # How to choose hot pairs (repeated queries)
-# hot_pairs = { mode = "end_to_end_leaves" }
-# # modes:
-# #   "end_to_end_leaves": root<->leaf or leaf<->leaf across deep paths (stresses chaining)
-# #   "random_pairs": uniform random pairs
-# #   "fixed_list": read from a file (future extension)
+# How query timestamps are generated:
+# "monotonic"         => raw monotonic stamps from rate_hz
+# "sample_aligned"    => snap each stamp to sample grid (good for exact-sample lookups)
+# "interpolation_only"=> midpoint between sample ticks (forces interpolation-like timestamps)
+# query_time_mode = "monotonic"
 
-# # How to choose cold pairs (cache-unfriendly)
-# cold_pairs = { mode = "random_pairs", avoid_hot = true }
+# Optional sample grid period used by sample_aligned/interpolation_only modes.
+# If omitted, tool infers from dynamic rates.
+# sample_period_ns = 10_000_000  # 100 Hz
 
-# # Time selection for each query
-# query_time = { mode = "now" }   # "now" | "uniform" | "two_point"
-# # "now": query at the current query time (monotonic increasing query times)
-# # "uniform": random time within [start_ns, end_ns]
-# # "two_point": half queries at early time, half at late time (to test history handling)
+# Weighted mix of query types (relative weights)
+hot_weight  = 0.70               # repeated same pair in bursts (hot path)
+cold_weight = 0.10               # random pair (cold path)
+near_weight = 0.10               # small hop distance in tree
+far_weight  = 0.10               # large hop distance in tree
 
-# # Numerical stability evaluation (optional but recommended)
-# [numerics]
-# float = "f64"
-# normalize_quaternions = true
-# queries_include_expected = true   # embed expected transform in queries output
+# Hot-path burst behavior
+hot_set_size = 64                # number of pairs reused by hot bursts
+hot_run_min_len = 32             # repeated queries in a row
+hot_run_max_len = 256
 
-# [output]
-# dir = "datasets/icra26_v1"
-# format = "jsonl"                 # "jsonl" (recommended first)
-# compress = "zstd"                # "none" | "zstd"
-# include_manifest = true
-# checksum = "sha256"
+# Tree-distance thresholds (hop count between source and target)
+near_hops_max = 3
+far_hops_min = 8
