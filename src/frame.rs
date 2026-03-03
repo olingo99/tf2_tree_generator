@@ -1,5 +1,3 @@
-use std::os::linux::raw::stat;
-
 use rand::prelude::*;
 
 use crate::tree::{Tree, FrameId};
@@ -38,6 +36,7 @@ pub struct DynamicSpec {
     pub parent: FrameId,
     pub child: FrameId,
     pub rate_hz: f64,
+    pub phase_offset_ns: i64,
     pub model: DynamicModel,
 }
 
@@ -197,11 +196,18 @@ fn gen_dynamic_spec(parent: FrameId, child: FrameId, config: &Config, rng: &mut 
     } else {
         rng.random_range(rate_min..=rate_max)
     };
+    let max_phase_offset_ns = config.graph.dynamic_phase_offset_max_ns.max(0);
+    let phase_offset_ns = if max_phase_offset_ns == 0 {
+        0
+    } else {
+        rng.random_range(0..=max_phase_offset_ns)
+    };
 
     DynamicSpec{
         parent,
         child,
         rate_hz,
+        phase_offset_ns,
         model: DynamicModel::Random {  }
     }
 

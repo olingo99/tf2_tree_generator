@@ -17,8 +17,9 @@ static_fraction = 0.3
 topology = "balanced_tree"
 branching = 3
 depth = 12
-dynamic_rate_max = 100.0
-dynamic_rate_min = 100.0
+dynamic_rate_max = 50.0
+dynamic_rate_min = 50.0
+dynamic_phase_offset_max_ns = 5_000_000
 translation_max = [100.0, 100.0, 100.0]
 rotation_max = [3.14, 3.14, 3.14]
 

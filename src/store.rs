@@ -403,9 +403,9 @@ fn resolve_dynamic_safe_end_exclusive(graph: &TfGraph, cfg: &Config) -> Option<i
     if end_ns_exclusive <= start_ns {
         return Some(start_ns);
     }
-    let duration_ns = end_ns_exclusive - start_ns;
 
     let mut min_last_stamp_ns: Option<i64> = None;
+    let mut any_sampled_edge = false;
     for edge_id in &graph.dynamic_edges {
         let Some(spec) = &graph.dynamic_tf[edge_id.0 as usize] else {
             continue;
@@ -413,13 +413,22 @@ fn resolve_dynamic_safe_end_exclusive(graph: &TfGraph, cfg: &Config) -> Option<i
         if spec.rate_hz <= 0.0 {
             continue;
         }
+        let edge_start_ns = start_ns.saturating_add(spec.phase_offset_ns.max(0));
+        if edge_start_ns >= end_ns_exclusive {
+            continue;
+        }
         let step_ns = ((1_000_000_000.0 / spec.rate_hz).round() as i64).max(1);
-        let max_k = (duration_ns - 1) / step_ns;
-        let last_stamp_ns = start_ns + max_k * step_ns;
+        let max_k = ((end_ns_exclusive - 1).saturating_sub(edge_start_ns)) / step_ns;
+        let last_stamp_ns = edge_start_ns + max_k * step_ns;
+        any_sampled_edge = true;
         min_last_stamp_ns = Some(match min_last_stamp_ns {
             Some(curr) => curr.min(last_stamp_ns),
             None => last_stamp_ns,
         });
+    }
+
+    if !any_sampled_edge {
+        return Some(start_ns);
     }
 
     min_last_stamp_ns.map(|last| last.saturating_add(1))
@@ -436,20 +445,24 @@ fn realize_dynamic_edge(
         return;
     }
 
-    let start_ns = cfg.time.start_ns;
+    let dataset_start_ns = cfg.time.start_ns;
+    let first_stamp_ns = dataset_start_ns.saturating_add(spec.phase_offset_ns.max(0));
     let end_ns_exclusive = cfg.time.start_ns + cfg.time.duration_ns;
+    if first_stamp_ns >= end_ns_exclusive {
+        return;
+    }
     let parent = frame_name(graph, spec.parent).to_string();
     let child = frame_name(graph, spec.child).to_string();
 
     let mut k: u64 = 0;
     loop {
         let dt_ns = ((k as f64) * 1_000_000_000.0 / spec.rate_hz).round() as i64;
-        let stamp_ns = start_ns + dt_ns;
+        let stamp_ns = first_stamp_ns + dt_ns;
         if stamp_ns >= end_ns_exclusive {
             break;
         }
 
-        let t_s = (stamp_ns - start_ns) as f64 / 1_000_000_000.0;
+        let t_s = (stamp_ns - dataset_start_ns) as f64 / 1_000_000_000.0;
         let (translation, rotation_xyzw) = realize_dynamic_pose(cfg, edge_id, &spec.model, t_s);
 
         out.push(StampedTransform {

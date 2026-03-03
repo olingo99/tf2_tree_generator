@@ -1,0 +1,41 @@
+version = "tfbench-1"
+seed = 3
+
+[meta]
+name = "h4_dynamic_cold"
+description = "Mixed TF tree (/tf + /tf_static), cold random queries constrained to exact hop=4 with natural monotonic query timestamps"
+
+[time]
+start_ns = 0
+duration_ns = 60_000_000_000
+
+[graph]
+root = "map"
+name_prefix = "f"
+n_frames = 300
+static_fraction = 0.3
+topology = "balanced_tree"
+branching = 3
+depth = 12
+dynamic_rate_max = 50.0
+dynamic_rate_min = 50.0
+dynamic_phase_offset_max_ns = 5_000_000
+translation_max = [100.0, 100.0, 100.0]
+rotation_max = [3.14, 3.14, 3.14]
+
+[queries]
+enabled = true
+rate_hz = 500.0
+start_ns = 0
+end_ns = 60_000_000_000
+exact_hops = 4
+query_time_mode = "monotonic"
+hot_weight = 0.0
+cold_weight = 1.0
+near_weight = 0.0
+far_weight = 0.0
+hot_set_size = 1
+hot_run_min_len = 1
+hot_run_max_len = 1
+near_hops_max = 3
+far_hops_min = 8

@@ -26,6 +26,7 @@ depth = 10                       # max depth from root (root depth = 0)
 
 dynamic_rate_max = 15            # max update rate (Hz) for dynamic edges
 dynamic_rate_min = 5             # min update rate (Hz) for dynamic edges
+dynamic_phase_offset_max_ns = 0  # random per-dynamic-edge timestamp phase offset in [0, max] ns
 # NOTE: set min=max for fixed-rate dynamic edges (e.g. both 100.0)
 
 # Transform value ranges (sampled in [-max, +max] per axis)

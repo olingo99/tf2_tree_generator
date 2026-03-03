@@ -36,6 +36,8 @@ pub struct Graph {
 
     pub dynamic_rate_max: f64,
     pub dynamic_rate_min: f64,
+    #[serde(default)]
+    pub dynamic_phase_offset_max_ns: i64,
 
     pub translation_max: [f64; 3],
     pub rotation_max: [f64; 3], // rpy
@@ -136,6 +138,11 @@ impl Config {
         if self.graph.dynamic_rate_min > self.graph.dynamic_rate_max {
             return Err(ConfigError::Invalid(
                 "dynamic_rate_min must be <= dynamic_rate_max".into(),
+            ));
+        }
+        if self.graph.dynamic_phase_offset_max_ns < 0 {
+            return Err(ConfigError::Invalid(
+                "graph.dynamic_phase_offset_max_ns must be >= 0".into(),
             ));
         }
 
