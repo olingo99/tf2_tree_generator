@@ -16,15 +16,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("config/config.toml"));
+    let output_namespace = resolve_output_namespace(&input_path);
 
     if input_path.is_dir() {
-        generate_from_config_dir(&input_path)
+        generate_from_config_dir(&input_path, output_namespace.as_deref())
     } else {
-        generate_from_config_path(&input_path, true)
+        generate_from_config_path(&input_path, true, output_namespace.as_deref())
     }
 }
 
-fn generate_from_config_dir(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn generate_from_config_dir(
+    dir: &Path,
+    output_namespace: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let cfg_paths = collect_toml_files_recursively(dir)?;
     if cfg_paths.is_empty() {
         return Err(io::Error::new(
@@ -43,7 +47,7 @@ fn generate_from_config_dir(dir: &Path) -> Result<(), Box<dyn std::error::Error>
     let mut failed: Vec<(PathBuf, String)> = Vec::new();
     for cfg_path in cfg_paths {
         println!("\n=== generating from {} ===", cfg_path.display());
-        if let Err(err) = generate_from_config_path(&cfg_path, false) {
+        if let Err(err) = generate_from_config_path(&cfg_path, false, output_namespace) {
             eprintln!("generation failed for {}: {}", cfg_path.display(), err);
             failed.push((cfg_path, err.to_string()));
         }
@@ -64,6 +68,7 @@ fn generate_from_config_dir(dir: &Path) -> Result<(), Box<dyn std::error::Error>
 fn generate_from_config_path(
     cfg_path: &Path,
     write_root_mermaid: bool,
+    output_namespace: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_path(cfg_path)?;
     println!("using config: {}", cfg_path.display());
@@ -79,7 +84,10 @@ fn generate_from_config_path(
         tf_graph.write_mermaid_to_file("tfgraph.mmd")?;
     }
 
-    let dataset_dir = Path::new("datasets").join(&cfg.meta.name);
+    let dataset_root = output_namespace
+        .map(|ns| Path::new("datasets").join(ns))
+        .unwrap_or_else(|| PathBuf::from("datasets"));
+    let dataset_dir = dataset_root.join(&cfg.meta.name);
     let dataset_path = dataset_dir.join(format!("{}.json", cfg.meta.name));
     store::write_dataset_json(&tf_graph, &cfg, &dataset_path)?;
     println!("wrote dataset: {}", dataset_path.display());
@@ -91,6 +99,21 @@ fn generate_from_config_path(
         println!("query generation disabled");
     }
     Ok(())
+}
+
+fn resolve_output_namespace(input_path: &Path) -> Option<String> {
+    let raw = if input_path.is_dir() {
+        input_path.file_name()
+    } else {
+        input_path.parent().and_then(Path::file_name)
+    }?;
+
+    let name = raw.to_str()?.trim();
+    if name.is_empty() || name.eq_ignore_ascii_case("config") {
+        None
+    } else {
+        Some(name.to_string())
+    }
 }
 
 fn collect_toml_files_recursively(root: &Path) -> io::Result<Vec<PathBuf>> {
