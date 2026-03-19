@@ -253,6 +253,9 @@ pub fn build_query_workload(
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, msg).into());
     }
     let mut rng = SmallRng::seed_from_u64(cfg.seed ^ 0x5155_4552_595F_574B); // "QUERY_WK"
+    // Keep `exact_sample_hit` on a single shared sample grid so the published
+    // workload files remain byte-for-byte reproducible. This metadata is not a
+    // full, path-aware tf2 lookup-feasibility analysis for mixed dynamic trees.
     let sample_period_ns = resolve_sample_period_ns(graph, cfg, qcfg);
 
     let mut hot_pool = if !pairs.far.is_empty() {
@@ -387,6 +390,8 @@ fn resolve_sample_period_ns(graph: &TfGraph, cfg: &Config, qcfg: &Queries) -> i6
     }
 
     if cfg.graph.dynamic_rate_min > 0.0 {
+        // Static-only datasets also fall back here to preserve existing
+        // `exact_sample_hit` metadata in the published benchmark artifacts.
         return ((1_000_000_000.0 / cfg.graph.dynamic_rate_min).round() as i64).max(1);
     }
 

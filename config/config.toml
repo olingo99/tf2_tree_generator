@@ -39,7 +39,7 @@ rotation_max = [3.14, 3.14, 3.14]       # radians for roll,pitch,yaw
 # Generates datasets/<name>_queries.json
 # ----------------------------
 [queries]
-enabled = true                   # false => skip writing query file
+enabled = true                   # false => skip writing query file after config parsing/validation
 rate_hz = 1000.0                 # query generation rate (queries per second)
 start_ns = 1_000_000_000         # first query timestamp (ns)
 end_ns   = 14_000_000_000        # query window end (exclusive, ns)
@@ -49,12 +49,15 @@ end_ns   = 14_000_000_000        # query window end (exclusive, ns)
 
 # How query timestamps are generated:
 # "monotonic"         => raw monotonic stamps from rate_hz
-# "sample_aligned"    => snap each stamp to sample grid (good for exact-sample lookups)
-# "interpolation_only"=> midpoint between sample ticks (forces interpolation-like timestamps)
+# "sample_aligned"    => snap each stamp to the workload's shared sample grid
+# "interpolation_only"=> midpoint between shared sample ticks
 # query_time_mode = "monotonic"
 
 # Optional sample grid period used by sample_aligned/interpolation_only modes.
 # If omitted, tool infers from dynamic rates.
+# In static-only datasets it falls back to graph.dynamic_rate_min for backward compatibility.
+# NOTE: exact_sample_hit in the output uses this same shared grid metadata.
+# It is not a full per-path tf2 feasibility check for mixed-rate or phase-offset trees.
 # sample_period_ns = 10_000_000  # 100 Hz
 
 # Weighted mix of query types (relative weights)

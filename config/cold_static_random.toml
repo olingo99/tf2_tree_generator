@@ -49,11 +49,5 @@ cold_weight = 1.0
 near_weight = 0.0
 far_weight  = 0.0
 
-# Hot-path settings are unused in this file (kept for schema compatibility)
-hot_set_size = 1
-hot_run_min_len = 1
-hot_run_max_len = 1
-
-# Near/far thresholds are unused in this file (kept for schema compatibility)
-near_hops_max = 3
-far_hops_min = 8
+# Hot-burst and near/far threshold knobs use generator defaults and are omitted
+# here because they do not affect this cold-only exact_hops workload.

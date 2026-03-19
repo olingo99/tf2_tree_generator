@@ -23,6 +23,22 @@ pub struct Time {
     pub duration_ns: i64,
 }
 
+fn default_hot_set_size() -> usize {
+    1
+}
+
+fn default_hot_run_len() -> u32 {
+    1
+}
+
+fn default_near_hops_max() -> u32 {
+    3
+}
+
+fn default_far_hops_min() -> u32 {
+    8
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Graph {
     pub root: String,
@@ -59,11 +75,16 @@ pub struct Queries {
     pub near_weight: f64,
     pub far_weight: f64,
 
+    #[serde(default = "default_hot_set_size")]
     pub hot_set_size: usize,
+    #[serde(default = "default_hot_run_len")]
     pub hot_run_min_len: u32,
+    #[serde(default = "default_hot_run_len")]
     pub hot_run_max_len: u32,
 
+    #[serde(default = "default_near_hops_max")]
     pub near_hops_max: u32,
+    #[serde(default = "default_far_hops_min")]
     pub far_hops_min: u32,
 }
 
@@ -132,7 +153,7 @@ impl Config {
 
         if self.graph.dynamic_rate_min <= 0.0 || self.graph.dynamic_rate_max <= 0.0 {
             return Err(ConfigError::Invalid(
-                "dynamic rates must be >= 0".into(),
+                "dynamic rates must be > 0".into(),
             ));
         }
         if self.graph.dynamic_rate_min > self.graph.dynamic_rate_max {

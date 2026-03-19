@@ -40,6 +40,9 @@ pub struct DynamicSpec {
     pub model: DynamicModel,
 }
 
+// Only `Random` is currently emitted by the generator. The other variants are
+// retained as explicit scaffolding for future config-selectable motion models.
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub enum DynamicModel {
     Fixed { t: [f64; 3], r: Quat },
@@ -66,6 +69,7 @@ pub struct TfGraph {
 }
 
 impl TfGraph {
+    #[allow(dead_code)]
     pub fn edge(&self, id: EdgeId) -> &Edge {
         &self.edges[id.0 as usize]
     }

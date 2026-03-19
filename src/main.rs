@@ -11,22 +11,39 @@ use std::path::{Path, PathBuf};
 
 use crate::tree::build_tree;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let input_path = std::env::args()
-        .nth(1)
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("config/config.toml"));
-    let output_namespace = resolve_output_namespace(&input_path);
+#[derive(Debug)]
+struct CliOptions {
+    input_path: PathBuf,
+    output_dir: Option<PathBuf>,
+}
 
-    if input_path.is_dir() {
-        generate_from_config_dir(&input_path, output_namespace.as_deref())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = parse_args(std::env::args().skip(1))?;
+    let output_namespace = if cli.output_dir.is_some() {
+        None
     } else {
-        generate_from_config_path(&input_path, true, output_namespace.as_deref())
+        resolve_output_namespace(&cli.input_path)
+    };
+
+    if cli.input_path.is_dir() {
+        generate_from_config_dir(
+            &cli.input_path,
+            cli.output_dir.as_deref(),
+            output_namespace.as_deref(),
+        )
+    } else {
+        generate_from_config_path(
+            &cli.input_path,
+            true,
+            cli.output_dir.as_deref(),
+            output_namespace.as_deref(),
+        )
     }
 }
 
 fn generate_from_config_dir(
     dir: &Path,
+    output_dir: Option<&Path>,
     output_namespace: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let cfg_paths = collect_toml_files_recursively(dir)?;
@@ -47,7 +64,8 @@ fn generate_from_config_dir(
     let mut failed: Vec<(PathBuf, String)> = Vec::new();
     for cfg_path in cfg_paths {
         println!("\n=== generating from {} ===", cfg_path.display());
-        if let Err(err) = generate_from_config_path(&cfg_path, false, output_namespace) {
+        if let Err(err) = generate_from_config_path(&cfg_path, false, output_dir, output_namespace)
+        {
             eprintln!("generation failed for {}: {}", cfg_path.display(), err);
             failed.push((cfg_path, err.to_string()));
         }
@@ -68,6 +86,7 @@ fn generate_from_config_dir(
 fn generate_from_config_path(
     cfg_path: &Path,
     write_root_mermaid: bool,
+    output_dir: Option<&Path>,
     output_namespace: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let cfg = Config::from_path(cfg_path)?;
@@ -84,9 +103,11 @@ fn generate_from_config_path(
         tf_graph.write_mermaid_to_file("tfgraph.mmd")?;
     }
 
-    let dataset_root = output_namespace
-        .map(|ns| Path::new("datasets").join(ns))
-        .unwrap_or_else(|| PathBuf::from("datasets"));
+    let dataset_root = output_dir.map(Path::to_path_buf).unwrap_or_else(|| {
+        output_namespace
+            .map(|ns| Path::new("datasets").join(ns))
+            .unwrap_or_else(|| PathBuf::from("datasets"))
+    });
     let dataset_dir = dataset_root.join(&cfg.meta.name);
     let dataset_path = dataset_dir.join(format!("{}.json", cfg.meta.name));
     store::write_dataset_json(&tf_graph, &cfg, &dataset_path)?;
@@ -99,6 +120,80 @@ fn generate_from_config_path(
         println!("query generation disabled");
     }
     Ok(())
+}
+
+fn parse_args<I>(args: I) -> Result<CliOptions, io::Error>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut input_path: Option<PathBuf> = None;
+    let mut output_dir: Option<PathBuf> = None;
+
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print_usage();
+                std::process::exit(0);
+            }
+            "-o" | "--output-dir" => {
+                let value = iter.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--output-dir requires a path argument",
+                    )
+                })?;
+                output_dir = Some(PathBuf::from(value));
+            }
+            _ if arg.starts_with("--output-dir=") => {
+                let value = arg.trim_start_matches("--output-dir=");
+                if value.is_empty() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "--output-dir requires a non-empty path argument",
+                    ));
+                }
+                output_dir = Some(PathBuf::from(value));
+            }
+            _ if arg.starts_with('-') => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("unknown option: {arg}"),
+                ));
+            }
+            _ => {
+                if input_path.is_some() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!("unexpected extra positional argument: {arg}"),
+                    ));
+                }
+                input_path = Some(PathBuf::from(arg));
+            }
+        }
+    }
+
+    Ok(CliOptions {
+        input_path: input_path.unwrap_or_else(|| PathBuf::from("config/config.toml")),
+        output_dir,
+    })
+}
+
+fn print_usage() {
+    eprintln!(
+        "\
+Usage:
+  tf2_tree_generator [INPUT_PATH] [--output-dir PATH]
+
+Arguments:
+  INPUT_PATH          Config file or directory (default: config/config.toml)
+
+Options:
+  -o, --output-dir    Output dataset root directory. When set, overrides the
+                      default derived datasets/<namespace> location.
+  -h, --help          Show this help
+"
+    );
 }
 
 fn resolve_output_namespace(input_path: &Path) -> Option<String> {
